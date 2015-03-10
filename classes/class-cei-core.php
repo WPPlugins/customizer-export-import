@@ -10,7 +10,7 @@ final class CEI_Core {
      */	 
     static public function load_plugin_textdomain() 
     {
-        load_plugin_textdomain( CEI_TD, false, basename( CEI_PLUGIN_DIR ) . '/lang/' );
+        load_plugin_textdomain( 'customizer-export-import', false, basename( CEI_PLUGIN_DIR ) . '/lang/' );
     }
 	
 	/**
@@ -52,7 +52,7 @@ final class CEI_Core {
 	
         // Localize
         wp_localize_script( 'cei-js', 'CEIl10n', array(
-            'emptyImport'   => __( 'Please choose a file to import.', CEI_TD )
+            'emptyImport'   => __( 'Please choose a file to import.', 'customizer-export-import' )
         ));
         
         // Config
@@ -75,7 +75,7 @@ final class CEI_Core {
 
 	    // Add the export/import section.
         $customizer->add_section( 'cei-section', array(
-            'title'    => __( 'Export/Import', CEI_TD ),
+            'title'    => __( 'Export/Import', 'customizer-export-import' ),
             'priority' => 10000000
         ));
         
@@ -110,15 +110,33 @@ final class CEI_Core {
     	$template   = get_option( 'template' );
     	$charset    = get_option( 'blog_charset' );
     	$mods       = get_theme_mods();
+    	$data		= array(
+			        	  'template'  => $template,
+			        	  'mods'      => $mods ? $mods : array(),
+			        	  'options'	  => array()
+			    	  );
+			    	  
+		// Plugin developers can specify option keys to export.
+		$option_keys = apply_filters( 'cei_export_option_keys', array() );
+		
+		// Add options to the data.
+		foreach ( $option_keys as $option_key ) {
+			
+			$option_value = get_option( $option_key );
+			
+			if ( $option_value ) {
+				$data['options'][ $option_key ] = $option_value;
+			}
+		}
     	
+    	// Set the download headers.
     	header( 'Content-disposition: attachment; filename=' . $theme . '-export.dat' );
 		header( 'Content-Type: application/octet-stream; charset=' . $charset );
     	
-    	echo serialize( array(
-        	'template'  => $template,
-        	'mods'      => $mods ? $mods : array()
-    	));
+    	// Serialize the export data.
+    	echo serialize( $data );
     	
+    	// Start the download.
     	die();
     }
 	
@@ -145,21 +163,28 @@ final class CEI_Core {
     	
     	// Data checks.
     	if ( 'array' != gettype( $data ) ) {
-        	$cei_error = __( 'Error importing settings! Please check that you uploaded a customizer export file.', CEI_TD );
+        	$cei_error = __( 'Error importing settings! Please check that you uploaded a customizer export file.', 'customizer-export-import' );
         	return;
     	}
     	if ( ! isset( $data['template'] ) || ! isset( $data['mods'] ) ) {
-        	$cei_error = __( 'Error importing settings! Please check that you uploaded a customizer export file.', CEI_TD );
+        	$cei_error = __( 'Error importing settings! Please check that you uploaded a customizer export file.', 'customizer-export-import' );
         	return;
     	}
     	if ( $data['template'] != $template ) {
-        	$cei_error = __( 'Error importing settings! The settings you uploaded are not for the current theme.', CEI_TD );
+        	$cei_error = __( 'Error importing settings! The settings you uploaded are not for the current theme.', 'customizer-export-import' );
         	return;
     	}
     	
     	// Import images.
     	if ( isset( $_REQUEST['cei-import-images'] ) ) {
     	    $data['mods'] = self::_import_images( $data['mods'] );
+    	}
+    	
+    	// Import custom options.
+    	if ( isset( $data['options'] ) ) {
+	    	foreach ( $data['options'] as $option_key => $option_value ) {
+		    	update_option( $option_key, $option_value );
+	    	}
     	}
     	
     	// Call the customize_save action.
